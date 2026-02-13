@@ -69,11 +69,11 @@ export default function BatteryHealthChecker() {
 
         <CardContent className="space-y-6">
           <p className="text-sm text-gray-600">
-            <strong>For Windows:</strong> Run this command in your terminal:<br />
+            <strong>For Windows:</strong> Run this command as an administrator in your terminal:<br />
             <code className="block bg-gray-200 p-2 mt-2 mb-2">
               powercfg /batteryreport /output &quot;C:\battery-report.html&quot;
             </code>
-            <strong>For Mac:</strong> Run this command in your terminal:<br />
+            <strong>For Mac:</strong> Run this command as an administrator in your terminal:<br />
             <code className="block bg-gray-200 p-2 mt-2 mb-2">
               system_profiler SPPowerDataType &gt; battery-report.txt
             </code>
@@ -90,7 +90,7 @@ export default function BatteryHealthChecker() {
             aria-describedby="battery-report-upload"
           />
 
-          <Button onClick={parseBatteryReport} className="w-full mt-4">
+          <Button onClick={parseBatteryReport} className="w-full mt-4" cursor-pointer>
             Calculate Health
           </Button>
 
