@@ -4,6 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+declare const pendo: { track: (event: string, properties?: Record<string, unknown>) => void };
+
 export default function BatteryHealthChecker() {
   const [reportFile, setReportFile] = useState<File | null>(null);
   const [health, setHealth] = useState<number | null>(null);
@@ -15,20 +17,32 @@ export default function BatteryHealthChecker() {
       setReportFile(file);
       setError(null);
       setHealth(null);
+
+      if (typeof pendo !== "undefined") {
+        pendo.track("battery_report_uploaded", {
+          fileType: file.name.split(".").pop()?.toLowerCase() || "unknown",
+          fileName: file.name,
+          fileSize: file.size,
+        });
+      }
     }
   };
 
   const parseBatteryReport = async () => {
     if (!reportFile) return;
 
+    const fileType = reportFile.name.split(".").pop()?.toLowerCase() || "unknown";
+
     try {
       const text = await reportFile.text();
+      let reportSource = "windows";
       // Try Windows PowerCfg HTML report first
       let designCapacityMatch = text.match(/DESIGN CAPACITY\s*([^\n]*)/i);
       let fullChargeCapacityMatch = text.match(/FULL CHARGE CAPACITY\s*([^\n]*)/i);
 
       // If not found, try Mac system_profiler TXT report
       if (!designCapacityMatch || !fullChargeCapacityMatch) {
+        reportSource = "mac";
         // Mac: look for lines like "  Design Capacity: 5263 mAh" and "  Full Charge Capacity: 4200 mAh"
         designCapacityMatch = text.match(/Design Capacity:\s*(\d+)/i);
         fullChargeCapacityMatch = text.match(/Full Charge Capacity:\s*(\d+)/i);
@@ -41,17 +55,56 @@ export default function BatteryHealthChecker() {
 
         if (!designCapacity || !fullChargeCapacity) {
           setError("Could not parse capacity values correctly.");
+          if (typeof pendo !== "undefined") {
+            pendo.track("battery_report_parse_failed", {
+              errorMessage: "Could not parse capacity values correctly.",
+              errorType: "parse_error",
+              fileType,
+              fileName: reportFile.name,
+              fileSize: reportFile.size,
+            });
+          }
           return;
         }
 
         const calculatedHealth = (fullChargeCapacity / designCapacity) * 100;
-        setHealth(Number(calculatedHealth.toFixed(2)));
+        const healthPct = Number(calculatedHealth.toFixed(2));
+        setHealth(healthPct);
+
+        if (typeof pendo !== "undefined") {
+          pendo.track("battery_health_calculated", {
+            healthPercentage: healthPct,
+            healthStatus: healthPct >= 90 ? "good" : healthPct >= 70 ? "fair" : healthPct >= 60 ? "poor" : "critical",
+            designCapacity,
+            fullChargeCapacity,
+            fileType,
+            reportSource,
+          });
+        }
       } else {
         setError("Capacity values not found in file.");
+        if (typeof pendo !== "undefined") {
+          pendo.track("battery_report_parse_failed", {
+            errorMessage: "Capacity values not found in file.",
+            errorType: "not_found",
+            fileType,
+            fileName: reportFile.name,
+            fileSize: reportFile.size,
+          });
+        }
       }
     } catch (err) {
       console.error(err);
       setError("Failed to read or parse the report file.");
+      if (typeof pendo !== "undefined") {
+        pendo.track("battery_report_parse_failed", {
+          errorMessage: "Failed to read or parse the report file.",
+          errorType: "read_error",
+          fileType,
+          fileName: reportFile.name,
+          fileSize: reportFile.size,
+        });
+      }
     }
   };
 
